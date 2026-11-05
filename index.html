@@ -499,6 +499,15 @@ dialog[open]{animation:dlg .2s var(--salida)}
 .ajuste-tit h3{margin:0;font:700 22px/1.15 var(--f-tit);letter-spacing:.03em}
 .ajuste-tit p{margin:2px 0 0;color:var(--txt-2);font-size:14px;max-width:75ch}
 #aj-correos{margin-top:32px;padding-top:24px;border-top:1px solid var(--linea)}
+.co-grupo{display:flex;align-items:center;gap:8px;padding:10px 12px;background:var(--sup-2);border-top:1px solid var(--linea);border-bottom:1px solid var(--linea);font:600 16px/1.2 var(--f-tit);letter-spacing:.03em}
+.co-grupo:first-child{border-top:0}
+.co-grupo > span{min-width:0}
+.co-grupo small{font:400 12.5px/1.2 var(--f-txt);letter-spacing:0;color:var(--txt-3);margin-left:4px}
+.co-grupo .cnt{min-width:22px;height:20px;padding:0 6px;border-radius:10px;background:var(--linea);font:600 12px/20px var(--f-txt);text-align:center;font-variant-numeric:tabular-nums;color:var(--txt-2)}
+.co-grupo .lnk{margin-left:auto;font:600 13px var(--f-txt);letter-spacing:0;white-space:nowrap}
+.co-solo{padding:10px 12px 10px 60px;font-size:13px;color:var(--txt-3);border-bottom:1px solid var(--linea)}
+.co-solo.alerta{color:var(--critico);font-weight:600}
+#co-ul > li:last-child{border-bottom:0}
 .co-it{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 12px;border-bottom:1px solid var(--linea)}
 .co-it:last-child{border-bottom:0}
 .co-it.nuevo{animation:nuevo 1.6s ease-out}
@@ -506,6 +515,7 @@ dialog[open]{animation:dlg .2s var(--salida)}
 .co-ic .ic{width:16px;height:16px}
 .co-mail{font-weight:500;overflow-wrap:anywhere;min-width:0}
 .co-mail small{display:block;font-weight:400;font-size:12.5px;color:var(--txt-3)}
+@media (max-width:520px){ .co-grupo small{display:block;margin:2px 0 0} }
 @media (max-width:520px){ .co-it.confirmando{grid-template-columns:36px minmax(0,1fr)} .co-it.confirmando .per-btns{grid-column:2;margin-left:-8px} }
 
 /* ================== Escritorio ================== */
@@ -876,7 +886,7 @@ dialog[open]{animation:dlg .2s var(--salida)}
 
     <div class="ajuste-tit" id="aj-correos">
       <h3>Correos que reciben cada reporte</h3>
-      <p>Cada vez que un operador envía un reporte, llega un correo con el folio, la grúa, el problema y lo que queda pendiente.</p>
+      <p>Cada correo tiene un lugar. Los de <b>Todos los lugares</b> reciben todos los reportes; los de un lugar (ZONA 3, ZACAPA…) solo los de ese lugar.</p>
     </div>
     <div class="per-grid">
       <form class="per-form" id="co-form" novalidate autocomplete="off">
@@ -886,6 +896,10 @@ dialog[open]{animation:dlg .2s var(--salida)}
           <input class="entrada" id="co-in" type="email" inputmode="email" maxlength="400" placeholder="nombre@multigroup.com" autocapitalize="off" spellcheck="false">
           <p class="ayuda">Puedes pegar varios separados por coma.</p>
           <p class="error"><svg class="ic"><use href="#i-alerta"/></svg><span>Revisa el correo.</span></p>
+        </div>
+        <div class="campo">
+          <label for="co-lugar">Recibe los reportes de</label>
+          <select class="entrada" id="co-lugar"></select>
         </div>
         <div class="per-acc">
           <button class="btn osc" type="submit" id="co-agregar"><svg class="ic"><use href="#i-mas"/></svg><span>Agregar</span></button>
@@ -1041,19 +1055,24 @@ const demo = {
     if(b.action==='verificarPin') return b.pin===PIN_PRUEBA?{ok:true}:{ok:false,error:'PIN incorrecto.'};
     if(['listarCorreos','agregarCorreo','quitarCorreo'].includes(b.action)){
       if(b.pin!==PIN_PRUEBA) return {ok:false,error:'PIN incorrecto.'};
-      if(!db.correos) db.correos=CORREOS_INICIALES.slice();
-      const RE=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
+      if(!db.correos) db.correos=CORREOS_INICIALES.map(c=>({correo:c,lugar:'TODOS'}));
+      db.correos=db.correos.map(x=>typeof x==='string'?{correo:x,lugar:'TODOS'}:x);
+      const RE=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/, lugar=String(b.lugar||'TODOS').toUpperCase();
       if(b.action==='agregarCorreo'){
         const nuevos=String(b.correo||'').toLowerCase().split(/[\s,;]+/).filter(Boolean);
         if(!nuevos.length) return {ok:false,error:'Escribe un correo.'};
         const malos=nuevos.filter(c=>!RE.test(c)); if(malos.length) return {ok:false,error:`Revisa ${malos.length===1?'este correo':'estos correos'}: ${malos.join(', ')}.`};
-        const ag=nuevos.filter((c,i)=>!db.correos.includes(c)&&nuevos.indexOf(c)===i);
-        if(!ag.length) return {ok:false,error:nuevos.length===1?'Ese correo ya está en la lista.':'Esos correos ya están en la lista.'};
-        db.correos.push(...ag); this.guardar(db); return {ok:true,correos:db.correos,agregados:ag};
+        const ya=c=>db.correos.some(x=>x.correo===c&&(x.lugar===lugar||x.lugar==='TODOS'));
+        const ag=nuevos.filter((c,i)=>!ya(c)&&nuevos.indexOf(c)===i);
+        if(!ag.length) return {ok:false,error:nuevos.every(c=>db.correos.some(x=>x.correo===c&&x.lugar==='TODOS'))&&lugar!=='TODOS'?'Ese correo ya recibe los reportes de todos los lugares.':'Ese correo ya está en '+(lugar==='TODOS'?'Todos los lugares':lugar)+'.'};
+        if(lugar==='TODOS') db.correos=db.correos.filter(x=>!ag.includes(x.correo));
+        db.correos.push(...ag.map(c=>({correo:c,lugar}))); this.guardar(db); return {ok:true,correos:db.correos,agregados:ag};
       }
       if(b.action==='quitarCorreo'){
-        const c=String(b.correo||'').toLowerCase(); if(!db.correos.includes(c)) return {ok:false,error:'Ese correo ya no estaba en la lista.'};
-        db.correos=db.correos.filter(x=>x!==c); this.guardar(db); return {ok:true,correos:db.correos};
+        const c=String(b.correo||'').toLowerCase(), antes=db.correos.length;
+        db.correos=db.correos.filter(x=>!(x.correo===c&&(b.lugar===undefined||x.lugar===lugar)));
+        if(db.correos.length===antes) return {ok:false,error:'Ese correo ya no estaba en la lista.'};
+        this.guardar(db); return {ok:true,correos:db.correos};
       }
       this.guardar(db); return {ok:true,correos:db.correos};
     }
@@ -1437,52 +1456,70 @@ async function cargarCorreos(pedir){
   }catch(e){ S.coError=e.message||'No se pudo leer la lista.'; }
   S.coCargando=false; pintarCorreos(); return !!S.correos;
 }
+const nomLugar = l => l==='TODOS' ? 'Todos los lugares' : l;
+const claveCo = x => `${x.correo}|${x.lugar}`;
+function llenarLugaresCorreo(){
+  const sel=$('#co-lugar'); if(!sel) return; const v=sel.value||'TODOS';
+  sel.innerHTML=[`<option value="TODOS">Todos los lugares</option>`,...CAT.lugares.map(l=>`<option value="${esc(l)}">${esc(l)}</option>`)].join('');
+  sel.value=[...sel.options].some(o=>o.value===v)?v:'TODOS';
+}
 function pintarCorreos(nuevos=[]){
   const ul=$('#co-ul'), res=$('#co-res'), cuenta=$('#cuenta-correos');
-  cuenta.hidden=!S.correos; if(S.correos) cuenta.textContent=S.correos.length;
+  const unicos=S.correos?[...new Set(S.correos.map(x=>x.correo))]:[];
+  cuenta.hidden=!S.correos; if(S.correos) cuenta.textContent=unicos.length;
   if(S.coCargando&&!S.correos){ res.textContent='Leyendo la lista…'; ul.innerHTML='<li class="per-vacio">Leyendo la lista de correos…</li>'; return; }
   if(S.coError&&!S.correos){ res.textContent=''; ul.innerHTML=`<li class="per-vacio"><svg class="ic"><use href="#i-alerta"/></svg><h3>No se pudo leer la lista</h3><p>${esc(S.coError)}</p><p style="margin-top:12px"><button class="btn" type="button" id="co-reintentar">Reintentar</button></p></li>`; $('#co-reintentar').onclick=()=>cargarCorreos(true); return; }
   if(!S.correos){ res.textContent='Lista protegida'; ul.innerHTML=`<li class="per-vacio"><svg class="ic"><use href="#i-candado"/></svg><h3>La lista está protegida</h3><p>Ingresa el PIN de planificación para ver y cambiar quién recibe los correos.</p><p style="margin-top:12px"><button class="btn osc" type="button" id="co-ver">Ver correos</button></p></li>`; $('#co-ver').onclick=()=>cargarCorreos(true); return; }
-  const n=S.correos.length;
-  res.innerHTML = n ? `<b>${n}</b> ${n===1?'correo recibe':'correos reciben'} cada reporte` : '<span style="color:var(--critico);font-weight:600">Nadie recibe correos de los reportes</span>';
-  if(!n){ ul.innerHTML=`<li class="per-vacio"><svg class="ic"><use href="#i-correo"/></svg><h3>No hay correos</h3><p>Los reportes se siguen guardando, pero no le llegará aviso a nadie. Agrega al menos un correo.</p></li>`; return; }
-  ul.innerHTML=S.correos.map(c=>{
-    const conf=S.coConfirm===c;
-    return `<li class="co-it${nuevos.includes(c)?' nuevo':''}${conf?' confirmando':''}" data-co="${esc(c)}">
+  const todos=S.correos.filter(x=>x.lugar==='TODOS');
+  const lugares=[...new Set([...CAT.lugares,...S.correos.map(x=>x.lugar).filter(l=>l!=='TODOS')])];
+  const sinNadie=todos.length?[]:lugares.filter(l=>!S.correos.some(x=>x.lugar===l));
+  res.innerHTML = unicos.length
+    ? `<b>${unicos.length}</b> ${unicos.length===1?'correo':'correos'} en total.${sinNadie.length?` <span style="color:var(--critico);font-weight:600">Sin destinatario: ${esc(listaY(sinNadie))}</span>`:''}`
+    : '<span style="color:var(--critico);font-weight:600">Nadie recibe correos de los reportes</span>';
+  const item=x=>{
+    const k=claveCo(x), conf=S.coConfirm===k;
+    return `<li class="co-it${nuevos.includes(k)?' nuevo':''}${conf?' confirmando':''}" data-co="${esc(k)}">
       <span class="co-ic" aria-hidden="true"><svg class="ic"><use href="#i-correo"/></svg></span>
-      <span class="co-mail">${esc(c)}</span>
+      <span class="co-mail">${esc(x.correo)}</span>
       <div class="per-btns">${conf
-        ? `<span class="per-conf">¿Quitar?</span><button class="btn peligro-lleno" type="button" data-cosi="${esc(c)}">Quitar</button><button class="btn txt" type="button" data-cono="1">No</button>`
-        : `<button class="btn txt peligro" type="button" data-coqu="${esc(c)}">Quitar</button>`}</div>
+        ? `<span class="per-conf">¿Quitar de ${esc(nomLugar(x.lugar))}?</span><button class="btn peligro-lleno" type="button" data-cosi="${esc(k)}">Quitar</button><button class="btn txt" type="button" data-cono="1">No</button>`
+        : `<button class="btn txt peligro" type="button" data-coqu="${esc(k)}">Quitar</button>`}</div>
     </li>`;
-  }).join('');
+  };
+  const grupo=(l,lista,nota)=>`<li class="co-grupo"><span>${esc(nomLugar(l))}${nota?` <small>${nota}</small>`:''}</span><b class="cnt">${lista.length}</b><button class="lnk" type="button" data-coen="${esc(l)}">Agregar aquí</button></li>`+
+    (lista.length?lista.map(item).join(''):`<li class="co-solo${l!=='TODOS'&&!todos.length?' alerta':''}">${l==='TODOS'?'Nadie recibe todos los reportes.':(todos.length?'Solo les llega a los de Todos los lugares.':'Nadie recibe los reportes de este lugar.')}</li>`);
+  ul.innerHTML = grupo('TODOS',todos,'reciben todos los reportes') + lugares.map(l=>grupo(l,S.correos.filter(x=>x.lugar===l))).join('');
 }
 async function agregarCorreo(ev){
   ev.preventDefault();
-  const campo=document.querySelector('[data-p="correo"]'), txt=val('co-in').toLowerCase();
+  const campo=document.querySelector('[data-p="correo"]'), txt=val('co-in').toLowerCase(), lugar=$('#co-lugar').value||'TODOS';
   const lista=txt.split(/[\s,;]+/).filter(Boolean), RE=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]{2,}$/;
   const malos=lista.filter(c=>!RE.test(c));
   const err=m=>{ campo.querySelector('.error span').textContent=m; campo.classList.add('mal'); $('#co-in').focus(); };
   if(!lista.length) return err('Escribe un correo.');
   if(malos.length) return err(`Revisa ${malos.length===1?'este correo':'estos correos'}: ${malos.join(', ')}.`);
-  if(S.correos&&lista.every(c=>S.correos.includes(c))) return err(lista.length===1?'Ese correo ya está en la lista.':'Esos correos ya están en la lista.');
+  if(S.correos&&lista.every(c=>S.correos.some(x=>x.correo===c&&x.lugar==='TODOS'))) return err(lista.length===1?'Ese correo ya recibe los reportes de todos los lugares.':'Esos correos ya reciben los reportes de todos los lugares.');
+  if(S.correos&&lista.every(c=>S.correos.some(x=>x.correo===c&&x.lugar===lugar))) return err(`${lista.length===1?'Ese correo ya está':'Esos correos ya están'} en ${nomLugar(lugar)}.`);
   const pin=ss.get('epm05_pin')||await pedirPin(); if(!pin) return;
   const btn=$('#co-agregar'), t=btn.innerHTML; btn.disabled=true; btn.innerHTML='<span class="giro"></span><span>Guardando…</span>';
   try{
-    const r=await api.post({action:'agregarCorreo',pin,correo:lista.join(',')});
+    const r=await api.post({action:'agregarCorreo',pin,correo:lista.join(','),lugar});
     if(!r.ok){ if(/PIN/i.test(r.error||'')) ss.set('epm05_pin',''); throw new Error(r.error); }
     S.correos=r.correos; S.coError=''; $('#co-in').value=''; campo.classList.remove('mal');
-    pintarCorreos(r.agregados||[]); toast(r.agregados&&r.agregados.length>1?`Se agregaron ${r.agregados.length} correos`:`${(r.agregados||[lista[0]])[0]} recibirá los reportes`);
+    const ag=r.agregados||[lista[0]];
+    pintarCorreos(ag.map(c=>`${c}|${lugar}`));
+    toast(ag.length>1?`Se agregaron ${ag.length} correos a ${nomLugar(lugar)}`:`${ag[0]} recibirá ${lugar==='TODOS'?'todos los reportes':'los reportes de '+lugar}`);
   }catch(e){ err(e.message||'No se pudo agregar.'); }
   finally{ btn.disabled=false; btn.innerHTML=t; }
 }
-async function quitarCorreo(c){
+async function quitarCorreo(k){
+  const [correo,lugar]=k.split('|');
   const pin=ss.get('epm05_pin')||await pedirPin(); if(!pin) return;
-  const b=document.querySelector(`[data-cosi="${CSS.escape(c)}"]`); if(b){ b.disabled=true; b.innerHTML='<span class="giro"></span>'; }
+  const b=document.querySelector(`[data-cosi="${CSS.escape(k)}"]`); if(b){ b.disabled=true; b.innerHTML='<span class="giro"></span>'; }
   try{
-    const r=await api.post({action:'quitarCorreo',pin,correo:c});
+    const r=await api.post({action:'quitarCorreo',pin,correo,lugar});
     if(!r.ok){ if(/PIN/i.test(r.error||'')) ss.set('epm05_pin',''); throw new Error(r.error); }
-    S.correos=r.correos; S.coConfirm=null; pintarCorreos(); toast(`${c} ya no recibirá los reportes`);
+    S.correos=r.correos; S.coConfirm=null; pintarCorreos(); toast(`${correo} ya no recibirá ${lugar==='TODOS'?'todos los reportes':'los reportes de '+lugar}`);
   }catch(e){ S.coConfirm=null; pintarCorreos(); toast(e.message||'No se pudo quitar.'); }
 }
 
@@ -1957,6 +1994,7 @@ function eventos(){
     if(b.dataset.coqu){ S.coConfirm=b.dataset.coqu; pintarCorreos(); const si=document.querySelector(`[data-cosi="${CSS.escape(b.dataset.coqu)}"]`); si&&si.focus(); }
     else if(b.dataset.cono){ const c=S.coConfirm; S.coConfirm=null; pintarCorreos(); const q=document.querySelector(`[data-coqu="${CSS.escape(c)}"]`); q&&q.focus(); }
     else if(b.dataset.cosi) quitarCorreo(b.dataset.cosi);
+    else if(b.dataset.coen){ $('#co-lugar').value=b.dataset.coen; $('#co-form').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'}); setTimeout(()=>$('#co-in').focus({preventScroll:true}),250); }
   });
   $('.ajuste-nav').addEventListener('click',e=>{ const a=e.target.closest('a'); if(!a) return; e.preventDefault(); $(a.getAttribute('href')).scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'}); });
   $('#per-cancelar').onclick=()=>{ limpiarFormPersona(); pintarPersonalAdmin(); };
@@ -1994,7 +2032,7 @@ function eventos(){
 /* ================= arranque ================= */
 function construirTodo(){
   construirChips($('#c-lugar'),'lugar',CAT.lugares);
-  construirPersonal(); construirComponentes(); construirMarcas(); pintarGruas(); construirPuestos();
+  construirPersonal(); construirComponentes(); construirMarcas(); pintarGruas(); construirPuestos(); llenarLugaresCorreo();
 }
 async function iniciar(){
   const cache=ls.get(LS.catalogo); if(cache&&cache.equipos&&cache.equipos.length) CAT=normCat(cache);
