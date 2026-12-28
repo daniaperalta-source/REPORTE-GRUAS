@@ -2034,6 +2034,13 @@ function construirTodo(){
   construirChips($('#c-lugar'),'lugar',CAT.lugares);
   construirPersonal(); construirComponentes(); construirMarcas(); pintarGruas(); construirPuestos(); llenarLugaresCorreo();
 }
+/* enlace directo desde el dashboard general: #pendientes/FOLIO abre ese reporte */
+let destinoFolio=(()=>{ try{ return decodeURIComponent((/^#pendientes\/(.+)$/.exec(location.hash)||[])[1]||''); }catch(e){ return ''; } })();
+/* #pendientes//TEXTO deja la lista buscando esa grúa */
+function abreDestino(){
+  const f=destinoFolio; destinoFolio=''; if(!f||vistaActual()!=='pen') return;
+  if(f[0]==='/'){ S.filtroEst='todos'; $('#p-bus').value=f.slice(1); pintarPendientes(); } else abrirHoja(f);
+}
 async function iniciar(){
   const cache=ls.get(LS.catalogo); if(cache&&cache.equipos&&cache.equipos.length) CAT=normCat(cache);
   construirTodo(); valoresIniciales(); eventos();
@@ -2054,9 +2061,9 @@ async function iniciar(){
     }
     if(!DEMO) $('#conexion-t').textContent='Google Sheets';
   }catch(err){ if(!DEMO){ $('#conexion').classList.add('demo'); $('#conexion-t').textContent='Sin conexión'; } }
-  if(location.hash==='#pendientes') irA('pen');
+  if(location.hash==='#pendientes'||destinoFolio) irA('pen');
   if(location.hash==='#personal'||location.hash==='#ajustes') irA('per');
-  cargarPendientes();
+  cargarPendientes().then(abreDestino);
 }
 iniciar();
 </script>
